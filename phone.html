@@ -1,0 +1,72 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>双岸 · 文件传输</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eef4f5;color:#163747;font:15px system-ui}header{background:#123847;color:white;padding:20px;font-size:21px;font-weight:bold}header small{float:right;color:#afdfd7;font-size:13px;line-height:30px}main{display:grid;grid-template-columns:1fr 1fr;gap:2px;background:#dbe6e8;height:calc(100vh - 158px);height:calc(100dvh - 158px)}section{background:white;overflow:auto;min-width:0}nav{position:sticky;top:0;background:#f7fafb;padding:12px;border-bottom:1px solid #dde7eb;overflow-wrap:anywhere}button,a{font:inherit;cursor:pointer;border:0;text-decoration:none;color:#086b68;background:transparent;display:block;text-align:left;padding:13px 10px;width:100%;overflow-wrap:anywhere;border-bottom:1px solid #edf1f2}small{display:block;color:#607782;font-size:12px;margin-top:4px}nav button,footer button{background:#006f68;color:white;text-align:center;border-radius:7px;padding:9px;margin-top:8px}footer{padding:8px 12px;font-size:13px}p{padding:12px;color:#637987;font-size:14px}button:disabled{opacity:.5}
+</style>
+<header>双岸 <small id="state">正在连接</small></header>
+<main><section><nav><b>手机</b><button id="pick">＋ 选择文件</button><input hidden type=file multiple id="files"></nav><div id="left"></div></section>
+<section><nav><b>电脑</b><button id="back">刷新目录</button><small id="path"></small></nav><div id="right"></div></section></main>
+<footer><div id="msg">点击电脑文件即可下载</div><button id="send" disabled>上传到当前目录 →</button></footer>
+<script>
+const $=id=>document.getElementById(id),key=location.hash.slice(1),enc=encodeURIComponent
+let dir=[],queue=[],busy=false,write=false,seq=0
+function row(parent,tag,title,sub){
+ let el=document.createElement(tag);el.textContent=title
+ if(sub){let s=document.createElement('small');s.textContent=sub;el.append(s)}
+ $(parent).append(el);return el
+}
+function size(n){return n<1024?n+' B':n<1048576?Math.ceil(n/1024)+' KB':(n/1048576).toFixed(1)+' MB'}
+function draw(){
+ $('left').textContent=''
+ if(!queue.length)row('left','p','选择手机文件后，在这里查看待上传列表。')
+ queue.forEach((f,i)=>row('left','button',f.name,size(f.size)+' · 移除').onclick=()=>{if(!busy){queue.splice(i,1);draw()}})
+ $('send').disabled=busy||!queue.length||!write
+ $('pick').disabled=busy||!write
+ $('back').disabled=busy
+}
+$('pick').onclick=()=>$('files').click()
+$('files').onchange=e=>{queue.push(...e.target.files);e.target.value='';draw()}
+async function list(next){
+ if(busy)return
+ let id=++seq;write=false;draw()
+ try{
+ let res=await fetch('/list?p='+enc(next.join('/')),{headers:{'X-Key':key}})
+ if(!res.ok)throw Error()
+ let data=await res.json()
+ if(seq!==id)return
+ dir=next;write=data.write
+ $('state').textContent=write?'已连接 · 可上传':'已连接 · 只读'
+ $('path').textContent='/'+dir.join('/')
+ $('back').textContent=dir.length?'↑ 返回上级':'刷新目录'
+ $('right').textContent=''
+ if(!data.items.length)row('right','p','目录为空')
+ data.items.sort((a,b)=>Number(b.dir)-Number(a.dir)||a.name.localeCompare(b.name,'zh-CN',{numeric:true}))
+ for(let f of data.items){
+ let parts=dir.concat(f.name)
+ if(f.dir)row('right','button','📁 '+f.name).onclick=()=>list(parts)
+ else row('right','a',f.name,size(f.size)+' · 下载').href='/get?p='+enc(parts.join('/'))+'&k='+enc(key)
+ }
+ }catch{if(seq!==id)return;$('state').textContent='连接失败，请重新扫码';write=false}
+ draw()
+}
+$('back').onclick=()=>list(dir.slice(0,-1))
+$('send').onclick=async()=>{
+ busy=true;seq++;draw()
+ let failed=[],count=queue.length
+ for(let f of queue){
+ let code=await new Promise(resolve=>{
+ let x=new XMLHttpRequest()
+ x.open('POST','/put?p='+enc(dir.join('/'))+'&name='+enc(f.name))
+ x.setRequestHeader('X-Key',key)
+ x.upload.onprogress=e=>$('msg').textContent='上传中 '+Math.round(100*e.loaded/(f.size||1))+'%'
+ x.onloadend=()=>resolve(x.status)
+ x.send(f)
+ })
+ if(code!==200)failed.push([f,code])
+ }
+ queue=failed.map(x=>x[0]);busy=false
+ $('msg').textContent='成功 '+(count-queue.length)+' 个'+(queue.length?'，剩余 '+queue.length+' 个 · '+({409:'存在同名文件',413:'文件超过 2 GiB',400:'文件名无效'}[failed[0][1]]||'请检查网络或权限'):'')
+ draw();list(dir)
+}
+draw();list([])
+</script></html>
+
