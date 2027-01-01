@@ -1,9 +1,15 @@
 <!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>双岸 · 文件传输</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#eef4f5;color:#163747;font:15px system-ui}header{background:#123847;color:white;padding:20px;font-size:21px;font-weight:bold}header small{float:right;color:#afdfd7;font-size:13px;line-height:30px}main{display:grid;grid-template-columns:1fr 1fr;gap:2px;background:#dbe6e8;height:calc(100vh - 158px);height:calc(100dvh - 158px)}section{background:white;overflow:auto;min-width:0}nav{position:sticky;top:0;background:#f7fafb;padding:12px;border-bottom:1px solid #dde7eb;overflow-wrap:anywhere}button,a{font:inherit;cursor:pointer;border:0;text-decoration:none;color:#086b68;background:transparent;display:block;text-align:left;padding:13px 10px;width:100%;overflow-wrap:anywhere;border-bottom:1px solid #edf1f2}small{display:block;color:#607782;font-size:12px;margin-top:4px}nav button,footer button{background:#006f68;color:white;text-align:center;border-radius:7px;padding:9px;margin-top:8px}footer{padding:8px 12px;font-size:13px}p{padding:12px;color:#637987;font-size:14px}button:disabled{opacity:.5}
+
+[hidden]{display:none!important}body{height:100vh;height:100dvh;display:flex;flex-direction:column}main{flex:1;height:auto;min-height:0;grid-template-columns:repeat(2,minmax(0,1fr))}
+nav{padding:9px;z-index:1}nav small{max-height:3em;overflow:auto}
+#msg{overflow-wrap:anywhere;max-height:3em;overflow:auto}
+@media(max-height:500px){header{padding:6px 14px;font-size:17px}nav button{margin-top:2px;padding:5px}footer{padding:4px}footer button{padding:5px;margin-top:3px}}
 </style>
 <header>双岸 <small id="state">正在连接</small></header>
-<main><section><nav><b>手机</b><button id="pick">＋ 选择文件</button><input hidden type=file multiple id="files"></nav><div id="left"></div></section>
+<input hidden type="file" multiple id="files">
+<main><section><nav><b>手机</b><button id="pick" disabled>＋ 选择文件</button><small id="count">未选择</small></nav><div id="left"></div></section>
 <section><nav><b>电脑</b><button id="back">刷新目录</button><small id="path"></small></nav><div id="right"></div></section></main>
 <footer><div id="msg">点击电脑文件即可下载</div><button id="send" disabled>上传到当前目录 →</button></footer>
 <script>
@@ -15,16 +21,27 @@ function row(parent,tag,title,sub){
  $(parent).append(el);return el
 }
 function size(n){return n<1024?n+' B':n<1048576?Math.ceil(n/1024)+' KB':(n/1048576).toFixed(1)+' MB'}
+
+$('pick').onclick=()=>$('files').click()
+$('files').onchange=e=>{
+ if(!busy&&write)for(const file of e.target.files)queue.push(file)
+ e.target.value=''
+ draw()
+}
 function draw(){
  $('left').textContent=''
- if(!queue.length)row('left','p','选择手机文件后，在这里查看待上传列表。')
- queue.forEach((f,i)=>row('left','button',f.name,size(f.size)+' · 移除').onclick=()=>{if(!busy){queue.splice(i,1);draw()}})
- $('send').disabled=busy||!queue.length||!write
+ $('count').textContent=queue.length?'待上传 '+queue.length+' 个':'未选择'
+ if(!queue.length)row('left','p',write?'可以一次选择多个文件。':'请从右侧选择文件下载。')
+ queue.forEach((f,i)=>{
+  const item=row('left','button',f.name,size(f.size)+' · 移除')
+  item.disabled=busy
+  item.onclick=()=>{if(!busy){queue.splice(i,1);draw()}}
+ })
  $('pick').disabled=busy||!write
+ $('send').textContent=busy?'上传中…':queue.length?'上传 '+queue.length+' 个文件到右侧 →':'上传到当前目录 →'
+ $('send').disabled=busy||!queue.length||!write
  $('back').disabled=busy
 }
-$('pick').onclick=()=>$('files').click()
-$('files').onchange=e=>{queue.push(...e.target.files);e.target.value='';draw()}
 async function list(next){
  if(busy)return
  let id=++seq;write=false;draw()
@@ -34,6 +51,7 @@ async function list(next){
  let data=await res.json()
  if(seq!==id)return
  dir=next;write=data.write
+
  $('state').textContent=write?'已连接 · 可上传':'已连接 · 只读'
  $('path').textContent='/'+dir.join('/')
  $('back').textContent=dir.length?'↑ 返回上级':'刷新目录'

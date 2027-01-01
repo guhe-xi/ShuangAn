@@ -1,11 +1,11 @@
-param([switch]$QA)
+﻿param([switch]$QA)
 $ErrorActionPreference="Stop"
 Set-Location $PSScriptRoot
 $tcc=Join-Path $PSScriptRoot '..\build\tcc\tcc.exe'
 if(!(Test-Path $tcc)){$tcc=(Get-Command tcc.exe).Source}
 New-Item -Force -Type Directory -Path out | Out-Null
 $libs=@{
-ws2_32='WSAStartup WSACleanup socket closesocket bind listen getsockname accept send recv setsockopt ioctlsocket inet_addr ntohs'
+ws2_32='WSAStartup WSACleanup socket closesocket shutdown bind listen getsockname accept send recv setsockopt ioctlsocket inet_addr ntohs'
 bcrypt='BCryptGenRandom'
 iphlpapi='GetIpAddrTable'
 netapi32='NetShareEnum NetApiBufferFree'
@@ -26,7 +26,7 @@ $rows=foreach($key in $assets.Keys){
  "0};"
 }
 $rows | Set-Content assets.h -Encoding ASCII
-$name='out\ShuangAn-v1.0.0-x64.exe'
+$name='out\ShuangAn-v1.1.2-x64.exe'
 $src='main.c'
 if($QA){$src='qa.c';$name='out\qa.exe'}
 & $tcc -DNDEBUG $src vendor\qrcodegen.c vendor\picohttpparser.c @defs -lgdi32 -luser32 -o $name

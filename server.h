@@ -220,6 +220,12 @@ static DWORD WINAPI worker(void*arg){
  setsockopt(c->sock,0xffff,0x1006,&timeout,sizeof timeout);
  setsockopt(c->sock,0xffff,0x1005,&timeout,sizeof timeout);
  serve(c);
+ // Let the client receive an early error even if its request body is still in flight.
+ shutdown(c->sock,1);
+ timeout=200;
+ setsockopt(c->sock,0xffff,0x1006,&timeout,sizeof timeout);
+ char tail[4096];
+ for(int i=0;i<16&&!s->stop;i++)if(recv(c->sock,tail,sizeof tail,0)<=0)break;
  closesocket(c->sock);free(c);
  InterlockedDecrement(&s->workers);release(s);return 0;
 }

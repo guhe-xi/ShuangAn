@@ -23,6 +23,7 @@ int WSAStartup(WORD,void*);
 int WSACleanup(void);
 Sock socket(int,int,int);
 int closesocket(Sock);
+int shutdown(Sock,int);
 int bind(Sock,Address*,int);
 int listen(Sock,int);
 int getsockname(Sock,Address*,int*);
